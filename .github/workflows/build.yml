@@ -1,9 +1,8 @@
-# Build every nixosConfiguration and push the closures to the Attic cache on
-# forge, so deploy-rs (remoteBuild = true) substitutes instead of building.
+# Build every NixOS and Darwin configuration and push the closures to the Attic
+# cache on forge, so deploy-rs (remoteBuild = true) substitutes instead of building.
 #
-# One job per system (not per host): all hosts of a system are built in a
-# single `nix build`, so shared derivations (Tailscale's Go toolchain,
-# tailscale, sops-install-secrets, the i915 DKMS module, ...) build once.
+# One job per system (not per host): hosts of a system are built together, so
+# shared derivations build once. Darwin builds run on native macOS runners.
 #
 # - Pull requests: build only (GitHub Actions cache via Magic Nix Cache).
 # - main: also join the tailnet as tag:ci (GitHub OIDC -> Tailscale workload
@@ -37,6 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
+      darwin_matrix: ${{ steps.darwin-matrix.outputs.matrix }}
     steps:
       - uses: actions/checkout@v7
       # Upstream Nix: Determinate Nix would log in to FlakeHub with the job's
@@ -57,6 +57,24 @@ jobs:
             in map (s: {
               system = s;
               runner = if s == "aarch64-linux" then "ubuntu-24.04-arm" else "ubuntu-latest";
+              hosts = builtins.concatStringsSep " " bySystem.${s};
+            }) (builtins.attrNames bySystem)')
+          echo "$matrix" | jq .
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+      - id: darwin-matrix
+        name: List darwinConfigurations
+        run: |
+          # macos-15 is an Apple Silicon runner; use Intel only for x86_64-darwin.
+          # shellcheck disable=SC2016 # ${n}/${s} are Nix interpolation
+          matrix=$(nix eval --json .#darwinConfigurations --apply 'cs:
+            let
+              bySystem = builtins.groupBy
+                (n: cs.${n}.pkgs.stdenv.hostPlatform.system)
+                (builtins.attrNames cs);
+            in map (s: {
+              system = s;
+              runner = if s == "aarch64-darwin" then "macos-15" else "macos-15-intel";
               hosts = builtins.concatStringsSep " " bySystem.${s};
             }) (builtins.attrNames bySystem)')
           echo "$matrix" | jq .
@@ -161,4 +179,92 @@ jobs:
             exit 0
           fi
           # Paths signed by cache.nixos.org or already in the cache are skipped.
+          xargs attic push "forge:$ATTIC_CACHE" < "$RUNNER_TEMP/built-paths"
+
+  build-darwin:
+    name: Build ${{ matrix.system }}
+    needs: hosts
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      id-token: write # Tailscale workload identity federation
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.hosts.outputs.darwin_matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Use upstream Nix to avoid authenticating to FlakeHub with the job's OIDC token.
+      - uses: DeterminateSystems/nix-installer-action@v23
+        with:
+          determinate: false
+
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
+        with:
+          use-flakehub: false
+
+      - name: Join tailnet
+        if: env.PUSH == 'true'
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:ci
+          ping: forge.cerberus-basilisk.ts.net
+
+      - name: Configure Attic
+        if: env.PUSH == 'true'
+        env:
+          ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
+        run: |
+          ATTIC_TOKEN=$(printf %s "$ATTIC_TOKEN" | tr -d '[:space:]')
+          nix build --impure -o "$RUNNER_TEMP/attic-client" --expr \
+            '(import ./.tack { }).nixpkgs.legacyPackages.${builtins.currentSystem}.attic-client'
+          echo "$RUNNER_TEMP/attic-client/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/attic-client/bin/attic" login forge "$ATTIC_ENDPOINT" "$ATTIC_TOKEN"
+          "$RUNNER_TEMP/attic-client/bin/attic" use "forge:$ATTIC_CACHE"
+
+      - name: Build ${{ matrix.hosts }}
+        env:
+          HOSTS: ${{ matrix.hosts }}
+        run: |
+          installables=()
+          for h in $HOSTS; do
+            installables+=(".#darwinConfigurations.$h.config.system.build.toplevel")
+          done
+          nix build -L --keep-going --no-link "${installables[@]}"
+
+      - name: Collect results
+        if: always()
+        env:
+          HOSTS: ${{ matrix.hosts }}
+        run: |
+          {
+            echo "### ${{ matrix.system }}"
+            echo "| Host | Result |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          : > "$RUNNER_TEMP/built-paths"
+          for h in $HOSTS; do
+            if ! out=$(nix eval --raw ".#darwinConfigurations.$h.config.system.build.toplevel.outPath"); then
+              echo "| $h | ❌ eval failed |" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            if nix path-info "$out" >/dev/null 2>&1; then
+              echo "$out" >> "$RUNNER_TEMP/built-paths"
+              echo "| $h | ✅ built |" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "| $h | ❌ failed |" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          cat "$RUNNER_TEMP/built-paths"
+
+      - name: Push to Attic
+        if: always() && env.PUSH == 'true'
+        run: |
+          if [ ! -s "$RUNNER_TEMP/built-paths" ]; then
+            echo "Nothing built; nothing to push."
+            exit 0
+          fi
           xargs attic push "forge:$ATTIC_CACHE" < "$RUNNER_TEMP/built-paths"
