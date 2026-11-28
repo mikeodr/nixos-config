@@ -5,6 +5,8 @@
 , currentSystemUser
 , ...
 }: {
+  imports = [ ./attic.nix ];
+
   # direnv 2.37.1 fish test is killed (SIGKILL) by the macOS sandbox during build
   nixpkgs.overlays = [
     (final: prev: {

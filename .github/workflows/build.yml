@@ -213,6 +213,18 @@ jobs:
           tags: tag:ci
           ping: forge.cerberus-basilisk.ts.net
 
+      # The action sets Ethernet's DNS to MagicDNS, which can fail to resolve
+      # public names on macOS runners. Keep MagicDNS only for the tailnet.
+      - name: Restore public DNS
+        if: env.PUSH == 'true'
+        run: |
+          sudo -A mkdir -p /etc/resolver
+          printf 'nameserver 100.100.100.100\n' | sudo -A tee /etc/resolver/cerberus-basilisk.ts.net > /dev/null
+          sudo -A networksetup -setdnsservers Ethernet Empty
+          sudo -A networksetup -setsearchdomains Ethernet Empty
+          dscacheutil -q host -a name api.github.com | grep -q '^ip_address:'
+          dscacheutil -q host -a name forge.cerberus-basilisk.ts.net | grep -q '^ip_address:'
+
       - name: Configure Attic
         if: env.PUSH == 'true'
         env:

@@ -32,7 +32,7 @@ systemFunc {
 
   specialArgs =
     {
-      inherit self;
+      inherit self system;
       tack = inputs.tack.packages.${system};
     }
     // (
@@ -44,7 +44,6 @@ systemFunc {
           config.allowUnfree = true;
         };
         inherit inputs;
-        inherit system;
       }
     );
 
