@@ -38,7 +38,7 @@ jobs:
       matrix: ${{ steps.matrix.outputs.matrix }}
       darwin_matrix: ${{ steps.darwin-matrix.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       # Upstream Nix: Determinate Nix would log in to FlakeHub with the job's
       # OIDC token and 401 on cache.flakehub.com (no FlakeHub Cache plan).
       - uses: DeterminateSystems/nix-installer-action@v23
@@ -95,7 +95,7 @@ jobs:
       # Must run before Nix is installed; frees runner disk for /nix.
       - uses: wimpysworld/nothing-but-nix@v12
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       # Upstream Nix: Determinate Nix would log in to FlakeHub with the job's
       # OIDC token and 401 on cache.flakehub.com (no FlakeHub Cache plan).
@@ -109,7 +109,7 @@ jobs:
 
       - name: Join tailnet
         if: env.PUSH == 'true'
-        uses: tailscale/github-action@v4
+        uses: tailscale/github-action@v4.4.0
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           audience: ${{ secrets.TS_AUDIENCE }}
@@ -193,7 +193,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.hosts.outputs.darwin_matrix) }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       # Use upstream Nix to avoid authenticating to FlakeHub with the job's OIDC token.
       - uses: DeterminateSystems/nix-installer-action@v23
@@ -206,7 +206,7 @@ jobs:
 
       - name: Join tailnet
         if: env.PUSH == 'true'
-        uses: tailscale/github-action@v4
+        uses: tailscale/github-action@v4.4.0
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           audience: ${{ secrets.TS_AUDIENCE }}
