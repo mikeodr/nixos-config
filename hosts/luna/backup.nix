@@ -1,4 +1,5 @@
 { config
+, lib
 , pkgs
 , ...
 }:
@@ -10,18 +11,58 @@ let
     "/var/lib/couchdb"
     "/var/lib/freshrss"
     "/var/lib/golink"
-    "/var/lib/jellyfin/config"
+    "/var/lib/jellyfin"
     "/var/lib/lidarr"
     "/var/lib/nzbget/nzbget.conf"
     "/var/lib/overseerr"
     "/var/lib/paperless/data"
     "/var/lib/paperless/media"
+    # pg_dump of the paperless-db container, written by servicesPrepare.
+    # pgdata/ itself is not backed up - copying a live Postgres data dir
+    # isn't crash-consistent.
+    paperlessDumpDir
     "/var/lib/pinchflat/db"
     "/var/lib/pods/mealie/data"
     "/var/lib/prowlarr"
     "/var/lib/radarr"
     "/var/lib/sonarr"
+    "/var/stirlingpdf"
+    # DynamicUser services keep their state under /var/lib/private.
+    "/var/lib/private/ntfy-sh"
+    "/var/lib/private/tsidp"
   ];
+
+  serviceExcludes = [
+    # Regenerable: re-fetched from metadata providers on library scan.
+    "/var/lib/jellyfin/metadata"
+    "/var/lib/jellyfin/log"
+    "/var/stirlingpdf/logs"
+  ];
+
+  paperlessDumpDir = "/var/lib/paperless/db-dump";
+
+  # Services stopped for the duration of the backup so their on-disk state
+  # is consistent. paperless-app is stopped (not paperless-db) so documents
+  # and the DB dump match; the DB has to stay up for pg_dump.
+  stoppedServices = [
+    "jellyfin.service"
+    "couchdb.service"
+    "docker-paperless-app.service"
+  ];
+
+  servicesPrepare = pkgs.writeShellScript "restic-services-prepare" ''
+    set -euo pipefail
+    systemctl stop ${lib.concatStringsSep " " stoppedServices}
+    mkdir -p ${paperlessDumpDir}
+    ${pkgs.docker}/bin/docker exec paperless-db \
+      sh -c 'pg_dump -U "$POSTGRES_USER" -d paperless --format=custom' \
+      > ${paperlessDumpDir}/paperless.dump.tmp
+    mv ${paperlessDumpDir}/paperless.dump.tmp ${paperlessDumpDir}/paperless.dump
+  '';
+
+  servicesCleanup = ''
+    systemctl start ${lib.concatStringsSep " " stoppedServices}
+  '';
 
   # Pings this job's uptime-kuma push monitor. $SERVICE_RESULT is set by
   # systemd on the ExecStopPost process that `backupCleanupCommand` becomes,
@@ -29,10 +70,17 @@ let
   # succeeded.
   uptimeKumaPing = job: ''
     uri="$(cat ${config.sops.secrets."restic/luna/uptimeuri/${job}".path})"
+    # Uptime Kuma's UI copies push URLs with a default query string
+    # (?status=up&msg=OK&ping=). Strip it so the status appended below is
+    # the only one - otherwise a failed run would still be reported as up.
+    uri="''${uri%%\?*}"
+    # Bounded: an unreachable endpoint must not hang ExecStopPost until
+    # systemd's stop timeout kills it (which marks a good backup as failed).
+    curl="${pkgs.curl}/bin/curl -fsS --connect-timeout 10 --max-time 30 --retry 2"
     if [ "$SERVICE_RESULT" = success ]; then
-      ${pkgs.curl}/bin/curl -fsS "$uri?status=up" >/dev/null
+      $curl "$uri?status=up" >/dev/null
     else
-      ${pkgs.curl}/bin/curl -fsS "$uri?status=down&msg=${job}" >/dev/null
+      $curl "$uri?status=down&msg=${job}" >/dev/null
     fi
   '';
 in
@@ -111,14 +159,11 @@ in
 
   services.restic.backups.services = {
     paths = servicePaths;
+    exclude = serviceExcludes;
     repository = "/mnt/media/resticBackup/luna";
     passwordFile = config.sops.secrets."restic/luna/password".path;
-    backupPrepareCommand = "systemctl stop jellyfin.service";
-    backupCleanupCommand =
-      ''
-        systemctl start jellyfin.service
-      ''
-      + uptimeKumaPing "services";
+    backupPrepareCommand = "${servicesPrepare}";
+    backupCleanupCommand = servicesCleanup + uptimeKumaPing "services";
     timerConfig = {
       OnCalendar = "daily";
       Persistent = true;
@@ -135,18 +180,17 @@ in
   # Offsite counterpart of the job above, converted from the old
   services.restic.backups.services-remote = {
     paths = servicePaths;
+    exclude = serviceExcludes;
     repositoryFile = config.sops.secrets."restic/luna/repository".path;
     passwordFile = config.sops.secrets."restic/luna/password".path;
     environmentFile = config.sops.secrets."restic/bucket_access".path;
     initialize = false;
-    backupPrepareCommand = "systemctl stop jellyfin.service";
-    backupCleanupCommand =
-      ''
-        systemctl start jellyfin.service
-      ''
-      + uptimeKumaPing "services-remote";
+    backupPrepareCommand = "${servicesPrepare}";
+    backupCleanupCommand = servicesCleanup + uptimeKumaPing "services-remote";
     timerConfig = {
-      OnCalendar = "daily";
+      # Offset from the local "services" job (midnight): both stop/start the
+      # same services and write the same pg_dump, so they must not overlap.
+      OnCalendar = "*-*-* 03:00:00";
       Persistent = true;
     };
     extraOptions = [
@@ -183,31 +227,4 @@ in
       Persistent = true;
     };
   };
-
-  # Ping the self-hosted ntfy instance if a restic job (backup or check)
-  # fails. Templated so both restic-backups-immich and
-  # restic-backups-immich-check can point OnFailure at the same unit.
-  systemd.services."restic-notify-failure@" = {
-    description = "Notify ntfy that %i failed";
-    serviceConfig = {
-      Type = "oneshot";
-      # %i is only expanded by systemd in unit directive values (like
-      # ExecStart=), never inside a script's own contents - so it's passed
-      # here as an argument and read back via $1, not written into the body.
-      ExecStart = "${pkgs.writeShellScript "restic-notify-failure" ''
-        ${pkgs.curl}/bin/curl -fsS \
-          -H "Title: Restic job failed" \
-          -H "Priority: high" \
-          -H "Tags: warning" \
-          -d "$1 failed on luna" \
-          http://127.0.0.1:8888/luna-backups
-      ''} %i";
-    };
-  };
-
-  systemd.services."restic-backups-immich".onFailure = [ "restic-notify-failure@%n.service" ];
-  systemd.services."restic-backups-immich-check".onFailure = [ "restic-notify-failure@%n.service" ];
-  systemd.services."restic-backups-services".onFailure = [ "restic-notify-failure@%n.service" ];
-  systemd.services."restic-backups-services-remote".onFailure = [ "restic-notify-failure@%n.service" ];
-  systemd.services."restic-backups-services-remote-check".onFailure = [ "restic-notify-failure@%n.service" ];
 }

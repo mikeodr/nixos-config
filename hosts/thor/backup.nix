@@ -10,11 +10,26 @@ let
     "/var/lib/plex/Plex Media Server/Cache"
     "/var/lib/plex/Plex Media Server/Crash Reports"
   ];
+
+  # Pings this job's uptime-kuma push monitor. $SERVICE_RESULT is set by
+  # systemd on the ExecStopPost process that `backupCleanupCommand` becomes,
+  # so it reflects whether the job's backup/prune/check commands all
+  # succeeded.
+  uptimeKumaPing = job: ''
+    uri="$(cat ${config.sops.secrets."restic/thor/uptimeuri/${job}".path})"
+    if [ "$SERVICE_RESULT" = success ]; then
+      ${pkgs.curl}/bin/curl -fsS "$uri?status=up" >/dev/null
+    else
+      ${pkgs.curl}/bin/curl -fsS "$uri?status=down&msg=${job}" >/dev/null
+    fi
+  '';
 in
 {
   sops.secrets."restic/bucket_access" = { };
   sops.secrets."restic/thor/repository" = { };
   sops.secrets."restic/thor/password" = { };
+  sops.secrets."restic/thor/uptimeuri/thor" = { };
+  sops.secrets."restic/thor/uptimeuri/thor-check" = { };
 
   services.restic.backups.thor = {
     paths = paths;
@@ -24,7 +39,11 @@ in
     environmentFile = config.sops.secrets."restic/bucket_access".path;
     initialize = true;
     backupPrepareCommand = "systemctl stop plex.service";
-    backupCleanupCommand = "systemctl start plex.service";
+    backupCleanupCommand =
+      ''
+        systemctl start plex.service
+      ''
+      + uptimeKumaPing "thor";
     timerConfig = {
       OnCalendar = "daily";
       Persistent = true;
@@ -49,6 +68,7 @@ in
     repositoryFile = config.sops.secrets."restic/thor/repository".path;
     passwordFile = config.sops.secrets."restic/thor/password".path;
     environmentFile = config.sops.secrets."restic/bucket_access".path;
+    backupCleanupCommand = uptimeKumaPing "thor-check";
     initialize = false;
     runCheck = true;
     extraOptions = [
@@ -63,24 +83,4 @@ in
       Persistent = true;
     };
   };
-
-  systemd.services."restic-notify-failure@" = {
-    description = "Notify ntfy that %i failed";
-    serviceConfig = {
-      Type = "oneshot";
-      # %i is only expanded by systemd in unit directive values (like
-      # ExecStart=), never inside a script's own contents - so it's passed
-      # here as an argument and read back via $1, not written into the body.
-      ExecStart = "${pkgs.writeShellScript "restic-notify-failure" ''
-        ${pkgs.curl}/bin/curl -fsS \
-          -H "Title: Restic job failed" \
-          -H "Priority: high" \
-          -H "Tags: warning" \
-          -d "$1 failed on thor" \
-          http://ntfy.unusedbytes.ca/luna-backups
-      ''} %i";
-    };
-  };
-
-  systemd.services."restic-backups-thor".onFailure = [ "restic-notify-failure@%n.service" ];
 }

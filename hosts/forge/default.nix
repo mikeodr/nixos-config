@@ -8,6 +8,7 @@
 , ...
 }: {
   imports = [
+    ./backup.nix
     ./disk-config.nix
     ./hardware-configuration.nix
     ../../modules/server.nix

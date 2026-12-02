@@ -1,6 +1,7 @@
 { ... }: {
   imports = [
     ./hardware-configuration.nix
+    ./backup.nix
     ../../modules/server.nix
     ./prometheus.nix
     ./alertmanager.nix
