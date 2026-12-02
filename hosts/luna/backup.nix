@@ -27,8 +27,7 @@ let
     "/var/lib/radarr"
     "/var/lib/sonarr"
     "/var/stirlingpdf"
-    # DynamicUser services keep their state under /var/lib/private.
-    "/var/lib/private/ntfy-sh"
+    # tsidp is a DynamicUser service, so its state is under /var/lib/private.
     "/var/lib/private/tsidp"
   ];
 

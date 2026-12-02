@@ -122,17 +122,6 @@
   };
   networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 8081 ];
 
-  services.ntfy-sh = {
-    enable = true;
-    package = pkgs-unstable.ntfy-sh;
-    settings = {
-      listen-http = ":8888";
-      behind-proxy = true;
-      base-url = "https://ntfy.unusedbytes.ca";
-      upstream-base-url = "https://ntfy.sh";
-    };
-  };
-
   programs.ssh.knownHosts = {
     "cubxc6s9.repo.borgbase.com".publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMS3185JdDy7ffnr0nLWqVy8FaAQeVh1QYUSiNpW5ESq";
   };
