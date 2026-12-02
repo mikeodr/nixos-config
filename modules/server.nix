@@ -9,6 +9,7 @@
     ./base.nix
     ./certs.nix
     ./intel_acceleration.nix
+    ./restic.nix
     ./tailscale.nix
   ];
 
