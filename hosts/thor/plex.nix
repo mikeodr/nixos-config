@@ -4,8 +4,8 @@
 }:
 let
   plex-version = {
-    version = "1.43.5.11079-b3b13e506";
-    sha256 = "sha256-dOmnHJfgbW6SXMQ5gnkUH9g47p30RvkOdpYU+iyHogY=";
+    version = "1.43.6.11212-fa660d0cd";
+    sha256 = "sha256-v/zGZdP500Gre0YRDyZnDFbRvN8oA2pw0ehMMx/h22U=";
   };
   plex-package = pkgs.plex.override {
     plexRaw = pkgs.plexRaw.overrideAttrs (old: rec {
