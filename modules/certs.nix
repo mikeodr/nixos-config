@@ -18,7 +18,7 @@
         domain = "unusedbytes.ca";
         extraDomainNames = [ "*.unusedbytes.ca" ];
         dnsProvider = "cloudflare";
-        dnsPropagationCheck = true;
+        dnsAuthoritativePropagationCheck = true;
         credentialFiles = {
           CLOUDFLARE_DNS_API_TOKEN_FILE = config.sops.secrets."security/acme/cloudflare_dns_api_token".path;
         };

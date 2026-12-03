@@ -100,6 +100,7 @@ in
         PAPERLESS_PROXY_SSL_HEADER = ''["HTTP_X_FORWARDED_PROTO", "https"]'';
         PAPERLESS_REDIS = "redis://paperless-broker:6379";
         PAPERLESS_DBHOST = "paperless-db";
+        PAPERLESS_DBENGINE = "postgresql";
         PAPERLESS_OCR_LANGUAGE = "eng";
         PAPERLESS_ALLOWED_HOSTS = "*";
         PAPERLESS_ENABLE_ALLAUTH = "true";

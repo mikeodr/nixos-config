@@ -74,6 +74,7 @@
 
     pinchflat = {
       enable = true;
+      package = pkgs.pinchflat-ngx;
       mediaDir = "/mnt/media/PinchFlat";
       openFirewall = true;
       extraConfig = {

@@ -43,7 +43,7 @@ url = "github:nix-community/disko"
 nixpkgs = "nixpkgs"
 
 [inputs.home-manager]
-url = "github:nix-community/home-manager/release-26.05"
+url = "github:nix-community/home-manager/release-26.11"
 
 [inputs.home-manager.follows]
 nixpkgs = "nixpkgs"
@@ -55,7 +55,7 @@ url = "github:mikeodr/intel-gpu-exporter-go"
 nixpkgs = "nixpkgs"
 
 [inputs.nix-darwin]
-url = "github:LnL7/nix-darwin/nix-darwin-26.05"
+url = "github:LnL7/nix-darwin/nix-darwin-26.11"
 
 [inputs.nix-darwin.follows]
 nixpkgs = "nixpkgs-darwin"
@@ -67,10 +67,10 @@ url = "github:zhaofengli-wip/nix-homebrew"
 url = "github:nix-systems/default"
 
 [inputs.nixpkgs]
-url = "github:NixOS/nixpkgs/nixos-26.05"
+url = "github:NixOS/nixpkgs/nixos-26.11"
 
 [inputs.nixpkgs-darwin]
-url = "github:NixOS/nixpkgs/nixpkgs-26.05-darwin"
+url = "github:NixOS/nixpkgs/nixpkgs-26.11"
 
 [inputs.nixpkgs-unstable]
 url = "github:nixos/nixpkgs?ref=nixos-unstable"

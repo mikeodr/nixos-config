@@ -1,6 +1,7 @@
 { stdenv
 , fetchFromGitHub
 , kernel
+, kernelModuleMakeFlags
 ,
 }:
 stdenv.mkDerivation rec {
@@ -13,13 +14,14 @@ stdenv.mkDerivation rec {
     hash = "sha256-kLbtslvJ77tvjYYxIPpSJIUM3gsL/RTesBV5WPOjqyY=";
   };
   nativeBuildInputs = kernel.moduleBuildDependencies;
-  makeFlags = [
+  makeFlags = kernelModuleMakeFlags ++ [
     "-C"
     "${kernel.dev}/lib/modules/${kernel.modDirVersion}/build"
     "M=$(PWD)"
-    "modules"
+    "INSTALL_MOD_PATH=${placeholder "out"}"
+    "INSTALL_MOD_DIR=kernel/drivers/gpu/drm/i915"
+    "DEPMOD=true"
   ];
-  installPhase = ''
-    find . -name "*.ko" -exec install -Dm644 {} $out/lib/modules/${kernel.modDirVersion}/kernel/drivers/gpu/drm/i915/{} \;
-  '';
+  buildFlags = [ "modules" ];
+  installTargets = [ "modules_install" ];
 }
