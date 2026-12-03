@@ -79,22 +79,6 @@
       });
     };
 
-    caddy = {
-      enable = true;
-      virtualHosts."status.unusedbytes.ca" = {
-        extraConfig = ''
-          reverse_proxy 127.0.0.1:3001
-        '';
-        useACMEHost = "unusedbytes.ca";
-      };
-
-      virtualHosts.":443" = {
-        extraConfig = ''
-          respond "Not Found" 404
-        '';
-        useACMEHost = "unusedbytes.ca";
-      };
-    };
     cron = {
       enable = true;
       systemCronJobs = [
@@ -173,7 +157,6 @@
     nameservers = [ "1.1.1.1" "1.0.0.1" ];
     firewall = {
       enable = true;
-      # allowedTCPPorts = [80 443];
     };
   };
 
