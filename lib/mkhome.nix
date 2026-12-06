@@ -30,6 +30,11 @@ inputs.home-manager.lib.homeManagerConfiguration {
     {
       # Integrate with a non-NixOS distro (XDG data dirs, locales, etc.)
       targets.genericLinux.enable = nixpkgs.lib.hasSuffix "-linux" system;
+
+      # genericLinux sets NIX_PATH to ~/.nix-defexpr/channels, which doesn't
+      # exist (no channels) and masks nix.conf's nix-path, breaking <nixpkgs>
+      # (e.g. `nix-shell -p`). Pin <nixpkgs> to this flake's nixpkgs instead.
+      home.sessionVariables.NIX_PATH = nixpkgs.lib.mkForce "nixpkgs=${nixpkgs}";
     }
   ];
 }
