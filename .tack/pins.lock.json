@@ -154,9 +154,9 @@
     "type": "github",
     "owner": "tailscale",
     "repo": "tailscale",
-    "rev": "ffba10eba98b59ffb0311edd52fd0933f34c7298",
-    "narHash": "sha256-TDMmf0WfnY8KKJI59Ld/qXqR0/XmS5F0y2BtKHOsKaU=",
-    "lastModified": 1797023866,
+    "rev": "b2785e590b4fb915670f0d8c74d14d0e2080ee88",
+    "narHash": "sha256-DzwnCOZl/yZpxz41f3HRm/A5qIwlFHMiCGrgPoZB9gA=",
+    "lastModified": 1797030557,
     "public": true
   },
   "tailscale-golink": {
