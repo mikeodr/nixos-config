@@ -126,9 +126,9 @@
   },
   "rex": {
     "type": "tarball",
-    "url": "https://pkgs.superlogical.com/rex/nix/snapshot/1.0.2-snapshot.3157.tar.gz",
-    "narHash": "sha256-YU4eEKnNibVH/S4SNif/9M9uzo4hatJVBt0t3O68r/Q=",
-    "lastModified": 1797026372
+    "url": "https://pkgs.superlogical.com/rex/nix/snapshot/1.0.2-snapshot.3175.tar.gz",
+    "narHash": "sha256-Di5UsftYILzeRBISrX6zw61P/5tYTLnbjQ4LogGDc9I=",
+    "lastModified": 1797034379
   },
   "sops-nix": {
     "type": "github",
@@ -154,9 +154,9 @@
     "type": "github",
     "owner": "tailscale",
     "repo": "tailscale",
-    "rev": "b2785e590b4fb915670f0d8c74d14d0e2080ee88",
-    "narHash": "sha256-DzwnCOZl/yZpxz41f3HRm/A5qIwlFHMiCGrgPoZB9gA=",
-    "lastModified": 1797030557,
+    "rev": "69752436c75a72c5e1b469e828c238fce2d39604",
+    "narHash": "sha256-bVEokbgGEFqqlUmqfgAcbNXF5Adwga5OoGmKth5q7pY=",
+    "lastModified": 1797032801,
     "public": true
   },
   "tailscale-golink": {
