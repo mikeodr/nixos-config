@@ -139,7 +139,7 @@ jobs:
         run: |
           installables=()
           for h in $HOSTS; do
-            installables+=(".#nixosConfigurations.$h.config.system.build.toplevel")
+            installables+=(".#deploy.nodes.$h.profiles.system.path")
           done
           # --keep-going: one broken host doesn't stop the others building.
           nix build -L --keep-going --no-link "${installables[@]}"
@@ -157,7 +157,7 @@ jobs:
           : > "$RUNNER_TEMP/built-paths"
           for h in $HOSTS; do
             # Eval the store path, then check it exists locally (never builds).
-            if ! out=$(nix eval --raw ".#nixosConfigurations.$h.config.system.build.toplevel.outPath"); then
+            if ! out=$(nix eval --raw ".#deploy.nodes.$h.profiles.system.path.outPath"); then
               echo "| $h | ❌ eval failed |" >> "$GITHUB_STEP_SUMMARY"
               continue
             fi
