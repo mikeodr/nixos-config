@@ -65,6 +65,11 @@ in
     # that are safe to skip. backups/ holds Immich's own daily pg_dump of the
     # database and is included so the DB stays backed up alongside the media.
     # (The check job verifies the remote repo, so it doesn't need the mount.)
+    #
+    # Goes to an append-only, the server forces
+    # `rclone serve restic --stdio --append-only <path>` on the SSH key, so
+    # this host can't delete snapshots. Pruning therefore can't run here -
+    # do it periodically from a trusted machine with an unrestricted key.
     immich = {
       paths = [ "/mnt/immich" ];
       exclude = [
@@ -72,9 +77,13 @@ in
         "/mnt/immich/encoded-video"
       ];
       secretPrefix = "immich";
+      backend = "rclone-ssh";
+      # SSH user@host comes from restic/immich/repository, the private key
+      # from restic/immich/ssh_key, the server host key from
+      # restic/immich/host_key.
       requiresMounts = [ "/mnt/immich" ];
       noScan = true;
-      prune = { daily = 7; weekly = 4; monthly = 6; };
+      prune.enable = false;
     };
 
     services = services // {

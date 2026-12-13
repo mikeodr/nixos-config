@@ -5,10 +5,23 @@
 #   - services.restic.backups.<name>-check  weekly integrity check (optional)
 #   - the sops secrets both jobs need
 #
+# Backends (`backend`):
+#   s3          repository URL from a secret, S3/B2 credentials from restic/bucket_access
+#   local       `repository` is a local path
+#   rclone-ssh  `rclone serve restic --stdio` over SSH (e.g. rsync.net); the SSH
+#               destination (user@host) is read from the repository secret at
+#               runtime. Intended
+#               for append-only setups where the server forces
+#               `rclone serve restic --stdio --append-only <path>` on the key;
+#               pair with `prune.enable = false`, since forget/prune would be
+#               rejected and fail every run.
+#
 # Secrets (in the default sops file, secrets/secrets.yaml):
-#   restic/<secretPrefix>/repository        remote repository URL (unless `repository` is set)
+#   restic/<secretPrefix>/repository        repository URL (s3), or SSH user@host (rclone-ssh)
 #   restic/<secretPrefix>/password          repository password
-#   restic/bucket_access                    S3/B2 credentials (env file, remote repos only)
+#   restic/bucket_access                    S3/B2 credentials (env file, s3 backend only)
+#   <ssh.keySecret>                         SSH private key (rclone-ssh backend only)
+#   <ssh.hostKeySecret>                     server host key, "<type> <base64>" (rclone-ssh backend only)
 #   restic/<hostname>/uptimeuri/<job>       uptime-kuma push URL, one per job and check job
 { config
 , lib
@@ -64,11 +77,45 @@ let
       repository = mkOption {
         type = types.nullOr types.str;
         default = null;
-        description = ''
-          Local repository path. When null (the default) the repository URL
-          is read from the restic/<secretPrefix>/repository secret and the
-          job is treated as remote (S3/B2 credentials and tuning applied).
-        '';
+        description = "Local repository path (local backend only).";
+      };
+
+      backend = mkOption {
+        type = types.enum [ "s3" "local" "rclone-ssh" ];
+        default = if config.repository != null then "local" else "s3";
+        defaultText = ''"local" if `repository` is set, otherwise "s3"'';
+        description = "Repository backend; see the header of modules/restic.nix.";
+      };
+
+      ssh = {
+        hostKeySecret = mkOption {
+          type = types.str;
+          default = "restic/${config.secretPrefix}/host_key";
+          defaultText = "restic/<secretPrefix>/host_key";
+          description = ''
+            sops secret holding the server's public host key as
+            "<type> <base64>", e.g. from `ssh-keyscan -t ed25519 <host>` with
+            the hostname dropped (rclone-ssh backend). Rendered into a
+            per-job known_hosts file and pinned via HostKeyAlias, so it
+            doesn't depend on the hostname in the repository secret.
+          '';
+        };
+
+        keySecret = mkOption {
+          type = types.str;
+          default = "restic/${config.secretPrefix}/ssh_key";
+          defaultText = "restic/<secretPrefix>/ssh_key";
+          description = "sops secret holding the SSH private key (rclone-ssh backend).";
+        };
+
+        path = mkOption {
+          type = types.str;
+          default = name;
+          description = ''
+            Repository path on the server. Ignored if the server forces a
+            command on the key (the forced command picks the path).
+          '';
+        };
       };
 
       stopServices = mkOption {
@@ -108,6 +155,14 @@ let
       };
 
       prune = {
+        enable = mkOption {
+          type = types.bool;
+          default = true;
+          description = ''
+            Run `forget --prune` after each backup. Disable for append-only
+            repositories and prune from a trusted machine instead.
+          '';
+        };
         daily = mkOption { type = types.int; default = 7; };
         weekly = mkOption { type = types.int; default = 2; };
         monthly = mkOption { type = types.int; default = 3; };
@@ -116,8 +171,8 @@ let
       check = {
         enable = mkOption {
           type = types.bool;
-          default = config.repository == null;
-          defaultText = "true for remote repositories";
+          default = config.backend != "local";
+          defaultText = "true for non-local repositories";
           description = "Generate a <name>-check job verifying repository integrity.";
         };
 
@@ -136,17 +191,58 @@ let
     };
   };
 
-  isRemote = job: job.repository == null;
+  isRemote = job: job.backend != "local";
+
+  # restic runs `<rclone.program> <rclone.args> <path>`; the program is a
+  # wrapper that reads the SSH destination from the repository secret at
+  # runtime and runs rclone on the far side. The upstream module splices
+  # extraOptions into shell and ExecStart unquoted, hence the quoting.
+  # --append-only here is only a client-side default; real enforcement has to
+  # be a forced command on the server.
+  rcloneSshOptions = name: job:
+    let
+      alias = "restic-${name}";
+      knownHosts = config.sops.templates."${alias}-known-hosts".path;
+      wrapper = pkgs.writeShellScript "${alias}-ssh" ''
+        set -euo pipefail
+        dest="$(< ${secretPath "restic/${job.secretPrefix}/repository"})"
+        dest="''${dest//[[:space:]]/}"
+        if [ -z "$dest" ]; then
+          echo "${alias}-ssh: empty SSH destination in restic/${job.secretPrefix}/repository" >&2
+          exit 1
+        fi
+        exec ${pkgs.openssh}/bin/ssh \
+          -i ${secretPath job.ssh.keySecret} \
+          -o IdentitiesOnly=yes \
+          -o StrictHostKeyChecking=yes \
+          -o UserKnownHostsFile=${knownHosts} \
+          -o HostKeyAlias=${alias} \
+          -o BatchMode=yes \
+          -o ServerAliveInterval=60 \
+          -- "$dest" rclone "$@"
+      '';
+    in
+    [
+      "rclone.program=${wrapper}"
+      (lib.escapeShellArg "rclone.args=serve restic --stdio --append-only")
+    ];
 
   # Settings shared by a job and its check job.
-  repoSettings = job:
-    (if isRemote job then {
-      repositoryFile = secretPath "restic/${job.secretPrefix}/repository";
-      environmentFile = secretPath "restic/bucket_access";
-      extraOptions = [ "s3.connections=50" ];
-    } else {
-      inherit (job) repository;
-    })
+  repoSettings = name: job:
+    {
+      s3 = {
+        repositoryFile = secretPath "restic/${job.secretPrefix}/repository";
+        environmentFile = secretPath "restic/bucket_access";
+        extraOptions = [ "s3.connections=50" ];
+      };
+      local = {
+        inherit (job) repository;
+      };
+      rclone-ssh = {
+        repository = "rclone:${job.ssh.path}";
+        extraOptions = rcloneSshOptions name job;
+      };
+    }.${job.backend}
     // {
       passwordFile = secretPath "restic/${job.secretPrefix}/password";
     };
@@ -154,7 +250,7 @@ let
   stopped = job: lib.concatStringsSep " " job.stopServices;
   hasPrepare = job: job.stopServices != [ ] || job.prepare != "";
 
-  backupJob = name: job: repoSettings job // {
+  backupJob = name: job: repoSettings name job // {
     inherit (job) paths exclude;
     initialize = true;
     backupPrepareCommand = lib.mkIf (hasPrepare job) "${pkgs.writeShellScript "restic-${name}-prepare" ''
@@ -175,7 +271,7 @@ let
       lib.optional (isRemote job) "--pack-size 64"
         ++ lib.optional job.noScan "--no-scan"
         ++ [ "--retry-lock 3h" ];
-    pruneOpts = [
+    pruneOpts = lib.optionals job.prune.enable [
       "--keep-daily ${toString job.prune.daily}"
       "--keep-weekly ${toString job.prune.weekly}"
       "--keep-monthly ${toString job.prune.monthly}"
@@ -183,7 +279,7 @@ let
     ];
   };
 
-  checkJob = name: job: repoSettings job // {
+  checkJob = name: job: repoSettings name job // {
     initialize = false;
     runCheck = true;
     backupCleanupCommand = uptimeKumaPing "${name}-check";
@@ -202,9 +298,14 @@ let
       "restic/${job.secretPrefix}/password"
       "restic/${host}/uptimeuri/${name}"
     ]
-    ++ lib.optionals (isRemote job) [
+    ++ lib.optionals (job.backend == "s3") [
       "restic/bucket_access"
       "restic/${job.secretPrefix}/repository"
+    ]
+    ++ lib.optionals (job.backend == "rclone-ssh") [
+      "restic/${job.secretPrefix}/repository"
+      job.ssh.keySecret
+      job.ssh.hostKeySecret
     ]
     ++ lib.optional job.check.enable "restic/${host}/uptimeuri/${name}-check";
 in
@@ -216,6 +317,13 @@ in
   };
 
   config = lib.mkIf (cfg.jobs != { }) {
+    assertions = lib.mapAttrsToList
+      (name: job: {
+        assertion = (job.backend == "local") == (job.repository != null);
+        message = "backups.restic.jobs.${name}: `repository` must be set for, and only for, the local backend.";
+      })
+      cfg.jobs;
+
     services.restic.backups = lib.mkMerge (lib.mapAttrsToList
       (name: job:
         { ${name} = backupJob name job; }
@@ -227,6 +335,12 @@ in
         unitConfig.RequiresMountsFor = job.requiresMounts;
       })
       (lib.filterAttrs (_: job: job.requiresMounts != [ ]) cfg.jobs);
+
+    sops.templates = lib.mapAttrs'
+      (name: job: lib.nameValuePair "restic-${name}-known-hosts" {
+        content = "restic-${name} ${config.sops.placeholder.${job.ssh.hostKeySecret}}\n";
+      })
+      (lib.filterAttrs (_: job: job.backend == "rclone-ssh") cfg.jobs);
 
     sops.secrets = lib.genAttrs
       (lib.unique (lib.concatLists (lib.mapAttrsToList jobSecrets cfg.jobs)))
