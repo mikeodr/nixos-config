@@ -148,6 +148,16 @@ let
         description = "Pass --no-scan; worthwhile for large repositories.";
       };
 
+      readConcurrency = mkOption {
+        type = types.nullOr types.ints.positive;
+        default = null;
+        description = ''
+          Files read in parallel (--read-concurrency; restic's default is 2).
+          Raise for sources on network storage or spinning-disk arrays,
+          where more outstanding reads hide per-file latency.
+        '';
+      };
+
       schedule = mkOption {
         type = types.str;
         default = "daily";
@@ -270,6 +280,7 @@ let
     extraBackupArgs =
       lib.optional (isRemote job) "--pack-size 64"
         ++ lib.optional job.noScan "--no-scan"
+        ++ lib.optional (job.readConcurrency != null) "--read-concurrency ${toString job.readConcurrency}"
         ++ [ "--retry-lock 3h" ];
     pruneOpts = lib.optionals job.prune.enable [
       "--keep-daily ${toString job.prune.daily}"

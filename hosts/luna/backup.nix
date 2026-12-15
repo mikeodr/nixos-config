@@ -83,6 +83,9 @@ in
       # restic/immich/host_key.
       requiresMounts = [ "/mnt/immich" ];
       noScan = true;
+      # Source is NFS from a spinning-disk RAID6 holding many small files;
+      # restic's default of 2 parallel reads left the disks underused.
+      readConcurrency = 8;
       prune.enable = false;
     };
 

@@ -84,27 +84,29 @@
     };
   };
 
-  # Media Mounts
-  fileSystems = {
-    "/mnt/media" = {
-      device = "172.16.0.3:/volume2/Media";
-      fsType = "nfs4";
-      options = [ "auto" "x-systemd.automount" "_netdev" ];
+  # nconnect spreads NFS traffic over several TCP connections, so parallel
+  # reads (e.g. the immich backup's) aren't serialized on one socket. The
+  # kernel shares one NFS client per server and the first mount fixes its
+  # nconnect, so every mount from the NAS must use the same value or it
+  # silently falls back to whichever mounted first. Only applies on a fresh
+  # mount (reboot), not a remount.
+  fileSystems =
+    let
+      nas = share: {
+        device = "172.16.0.3:/volume2/${share}";
+        fsType = "nfs4";
+        options = [ "auto" "x-systemd.automount" "_netdev" "nconnect=4" ];
+      };
+    in
+    {
+      "/mnt/media" = nas "Media";
+      "/mnt/music" = nas "Music";
+      "/mnt/immich" = nas "immich";
     };
-    "/mnt/music" = {
-      device = "172.16.0.3:/volume2/Music";
-      fsType = "nfs4";
-      options = [ "auto" "x-systemd.automount" "_netdev" ];
-    };
-    "/mnt/immich" = {
-      device = "172.16.0.3:/volume2/immich";
-      fsType = "nfs4";
-      options = [ "auto" "x-systemd.automount" "_netdev" ];
-    };
-  };
 
   environment.systemPackages = with pkgs; [
     deploy-rs
+    immich-cli
   ];
 
   services.jellyfin = {
