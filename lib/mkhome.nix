@@ -8,6 +8,7 @@
          , user ? "specter"
          , email ? "mike@unusedbytes.ca"
          , signingkey ? "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILOkkbCny2gXw85T1CEUdMIyizGrmDx9CqxzyLCu9WLk"
+         , extraModules ? [ ]
          ,
          }:
 inputs.home-manager.lib.homeManagerConfiguration {
@@ -36,5 +37,5 @@ inputs.home-manager.lib.homeManagerConfiguration {
       # (e.g. `nix-shell -p`). Pin <nixpkgs> to this flake's nixpkgs instead.
       home.sessionVariables.NIX_PATH = nixpkgs.lib.mkForce "nixpkgs=${nixpkgs}";
     }
-  ];
+  ] ++ extraModules;
 }

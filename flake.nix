@@ -84,6 +84,9 @@
         claude = mkHome "claude" {
           system = "x86_64-linux";
           signingkey = null;
+          extraModules = [
+            { home.packages = [ inputs.tack.packages.x86_64-linux.tack ]; }
+          ];
         };
 
         mikeo-llm-sandbox = mkHome "mikeo-llm-sandbox" {
