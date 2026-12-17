@@ -1,0 +1,35 @@
+diff --git a/nixos/tests/web-apps/immich-vectorchord-reindex.nix b/nixos/tests/web-apps/immich-vectorchord-reindex.nix
+index da808cf64a8e4d..c709b873fbcb7c 100644
+--- a/nixos/tests/web-apps/immich-vectorchord-reindex.nix
++++ b/nixos/tests/web-apps/immich-vectorchord-reindex.nix
+@@ -25,7 +25,7 @@
+           # See version number at https://github.com/tensorchord/VectorChord/blob/1.1.0/crates/vchordrq/src/tuples.rs#L23
+           vectorchord =
+             (ps.vectorchord.override {
+-              cargo-pgrx_0_17_0 = pkgs.cargo-pgrx_0_16_0;
++              cargo-pgrx_0_19_4 = pkgs.cargo-pgrx_0_16_0;
+             }).overrideAttrs
+               (
+                 finalAttrs: _: {
+diff --git a/pkgs/by-name/im/immich/package.nix b/pkgs/by-name/im/immich/package.nix
+index 4ec1ae5beac31b..ea63e9393addc1 100644
+--- a/pkgs/by-name/im/immich/package.nix
++++ b/pkgs/by-name/im/immich/package.nix
+@@ -112,7 +112,7 @@ let
+ in
+ stdenv.mkDerivation (finalAttrs: {
+   pname = "immich";
+-  version = "3.4.2";
++  version = "3.4.3";
+ 
+   __structuredAttrs = true;
+   strictDeps = true;
+@@ -121,7 +121,7 @@ stdenv.mkDerivation (finalAttrs: {
+     owner = "immich-app";
+     repo = "immich";
+     tag = "v${finalAttrs.version}";
+-    hash = "sha256-7/deC9JvYx9ZrILeVhUCwkyxpNhyhxvIWTGxV/2YW1c=";
++    hash = "sha256-VRvivPBG5gx8EoJo5wVnWssHW7NoGYAgotaezHrGM5k=";
+   };
+ 
+   pnpmDeps = fetchPnpmDeps {
