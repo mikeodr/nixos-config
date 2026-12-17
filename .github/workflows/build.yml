@@ -44,6 +44,12 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@v23
         with:
           determinate: false
+
+      # Patched tack pins (.tack/pins.toml `patches`) are local store paths that
+      # flake eval only looks up, so build them before anything evaluates.
+      - name: Materialize patched pins
+        run: nix-build .tack -A _patched -o .tack/patched
+
       - id: matrix
         name: List nixosConfigurations
         run: |
@@ -106,6 +112,11 @@ jobs:
       - uses: DeterminateSystems/magic-nix-cache-action@v15
         with:
           use-flakehub: false
+
+      # Patched tack pins (.tack/pins.toml `patches`) are local store paths that
+      # flake eval only looks up, so build them before anything evaluates.
+      - name: Materialize patched pins
+        run: nix-build .tack -A _patched -o .tack/patched
 
       - name: Join tailnet
         if: env.PUSH == 'true'
@@ -203,6 +214,11 @@ jobs:
       - uses: DeterminateSystems/magic-nix-cache-action@v15
         with:
           use-flakehub: false
+
+      # Patched tack pins (.tack/pins.toml `patches`) are local store paths that
+      # flake eval only looks up, so build them before anything evaluates.
+      - name: Materialize patched pins
+        run: nix-build .tack -A _patched -o .tack/patched
 
       - name: Join tailnet
         if: env.PUSH == 'true'
