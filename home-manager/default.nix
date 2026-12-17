@@ -31,6 +31,7 @@ in
 
   home.packages = with pkgs; [
     direnv
+    dust # zsh.nix aliases du to dust
     git
     hack-font
     jq
