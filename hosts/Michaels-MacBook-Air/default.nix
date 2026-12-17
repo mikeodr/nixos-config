@@ -29,5 +29,6 @@ in {
     ansible
     ansible-lint
     oci-cli
+    uv
   ];
 }
