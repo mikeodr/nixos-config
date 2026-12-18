@@ -74,7 +74,6 @@ url = "github:NixOS/nixpkgs/nixpkgs-26.11"
 
 [inputs.nixpkgs-unstable]
 url = "github:nixos/nixpkgs?ref=nixos-unstable"
-patches = ["https://github.com/NixOS/nixpkgs/pull/603312"]
 
 [inputs.rex]
 url = "https://pkgs.superlogical.com/rex/nix/snapshot.tar.gz"
