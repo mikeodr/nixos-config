@@ -262,7 +262,7 @@ let
 
   backupJob = name: job: repoSettings name job // {
     inherit (job) paths exclude;
-    initialize = true;
+    initialize = false;
     backupPrepareCommand = lib.mkIf (hasPrepare job) "${pkgs.writeShellScript "restic-${name}-prepare" ''
       set -euo pipefail
       ${lib.optionalString (job.stopServices != [ ]) "systemctl stop ${stopped job}"}
