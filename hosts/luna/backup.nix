@@ -86,6 +86,7 @@ in
       # Source is NFS from a spinning-disk RAID6 holding many small files;
       # restic's default of 2 parallel reads left the disks underused.
       readConcurrency = 8;
+      schedule = "*-*-* 04:00:00";
       prune.enable = false;
     };
 
@@ -98,7 +99,7 @@ in
     services-remote = services // {
       # Offset from the local "services" job (midnight): both stop/start the
       # same services and write the same pg_dump, so they must not overlap.
-      schedule = "*-*-* 03:00:00";
+      schedule = "*-*-* 06:00:00";
       prune = { daily = 3; weekly = 2; monthly = 1; };
     };
   };
