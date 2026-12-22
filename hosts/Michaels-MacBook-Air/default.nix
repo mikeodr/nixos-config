@@ -18,7 +18,7 @@ in {
   homebrew = {
     casks = [
       "discord"
-      "macfuse"
+      { name = "macfuse"; greedy = true; }
       "signal"
       "steam"
       "syncthing-app"
