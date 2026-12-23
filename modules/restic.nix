@@ -47,7 +47,9 @@ let
     uri="''${uri%%\?*}"
     # Bounded: an unreachable endpoint must not hang ExecStopPost until
     # systemd's stop timeout kills it (which marks a good backup as failed).
-    curl="${pkgs.curl}/bin/curl -fsS --connect-timeout 10 --max-time 30 --retry 2"
+    # Retries cover ~45s of any error (refused, 502): when the job's own
+    # stopServices include uptime-kuma, it's still starting up right here.
+    curl="${pkgs.curl}/bin/curl -fsS --connect-timeout 10 --max-time 20 --retry 5 --retry-all-errors --retry-max-time 45"
     if [ "$SERVICE_RESULT" = success ]; then
       $curl "$uri?status=up" >/dev/null
     else
