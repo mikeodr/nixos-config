@@ -50,9 +50,12 @@ nixpkgs = "nixpkgs"
 
 [inputs.intel-gpu-exporter]
 url = "github:mikeodr/intel-gpu-exporter-go"
+# TODO remove when go 1.27.5 is in 26.11 or unstable; uses its own locked nixpkgs until then
+exclude_follow = ["nixpkgs"]
 
-[inputs.intel-gpu-exporter.follows]
-nixpkgs = "nixpkgs"
+# TODO remove when go.17.5 is in 26.11 or unstable
+#[inputs.intel-gpu-exporter.follows]
+#nixpkgs = "nixpkgs"
 
 [inputs.nix-darwin]
 url = "github:LnL7/nix-darwin/nix-darwin-26.11"
