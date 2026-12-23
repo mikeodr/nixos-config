@@ -1,4 +1,5 @@
-# Build every NixOS and Darwin configuration and push the closures to the Attic
+# Build every deploy-rs profile (NixOS systems and standalone home-manager
+# homes) and Darwin configuration and push the closures to the Attic
 # cache on forge, so deploy-rs (remoteBuild = true) substitutes instead of building.
 #
 # One job per system (not per host): hosts of a system are built together, so
@@ -51,15 +52,19 @@ jobs:
         run: nix-build .tack -A _patched -o .tack/patched
 
       - id: matrix
-        name: List nixosConfigurations
+        name: List deploy-rs profiles
         run: |
-          # One entry per system: { system, runner, hosts = "a b c" }.
+          # One entry per system: { system, runner, hosts = "node.profile ..." }
+          # (e.g. "forge.system claude.home").
           # shellcheck disable=SC2016 # ${n}/${s} are Nix interpolation
-          matrix=$(nix eval --json .#nixosConfigurations --apply 'cs:
+          matrix=$(nix eval --json .#deploy.nodes --apply 'ns:
             let
-              bySystem = builtins.groupBy
-                (n: cs.${n}.pkgs.stdenv.hostPlatform.system)
-                (builtins.attrNames cs);
+              profiles = builtins.concatMap
+                (n: map (p: { name = "${n}.${p}"; system = ns.${n}.profiles.${p}.path.system; })
+                  (builtins.attrNames ns.${n}.profiles))
+                (builtins.attrNames ns);
+              bySystem = builtins.mapAttrs (_: map (x: x.name))
+                (builtins.groupBy (x: x.system) profiles);
             in map (s: {
               system = s;
               runner = if s == "aarch64-linux" then "ubuntu-24.04-arm" else "ubuntu-latest";
@@ -150,7 +155,7 @@ jobs:
         run: |
           installables=()
           for h in $HOSTS; do
-            installables+=(".#deploy.nodes.$h.profiles.system.path")
+            installables+=(".#deploy.nodes.${h%%.*}.profiles.${h#*.}.path")
           done
           # --keep-going: one broken host doesn't stop the others building.
           nix build -L --keep-going --no-link "${installables[@]}"
@@ -168,7 +173,7 @@ jobs:
           : > "$RUNNER_TEMP/built-paths"
           for h in $HOSTS; do
             # Eval the store path, then check it exists locally (never builds).
-            if ! out=$(nix eval --raw ".#deploy.nodes.$h.profiles.system.path.outPath"); then
+            if ! out=$(nix eval --raw ".#deploy.nodes.${h%%.*}.profiles.${h#*.}.path.outPath"); then
               echo "| $h | ❌ eval failed |" >> "$GITHUB_STEP_SUMMARY"
               continue
             fi
