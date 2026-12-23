@@ -125,18 +125,6 @@
   };
   networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 8081 ];
 
-  programs.ssh.knownHosts = {
-    "cubxc6s9.repo.borgbase.com".publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMS3185JdDy7ffnr0nLWqVy8FaAQeVh1QYUSiNpW5ESq";
-  };
-
-  # Used by the restic "services-remote" job in backup.nix (sftp backend
-  # picks up the default identity at /root/.ssh/id_ed25519).
-  sops.secrets."borg_ssh_key" = {
-    sopsFile = ./secrets.yaml;
-    owner = "root";
-    path = "/root/.ssh/id_ed25519";
-  };
-
   networking = {
     hostName = "luna";
   };

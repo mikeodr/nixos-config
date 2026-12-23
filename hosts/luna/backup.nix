@@ -93,12 +93,22 @@ in
       requiresMounts = [ "/mnt/media" ];
     };
 
-    # Offsite counterpart of the local job above.
+    # Offsite counterpart of the local job above, in its own append-only
+    # repo. The forced command pins one repo path per SSH key, so this job
+    # has its own key; the server and therefore the host key are shared with
+    # immich. Not pruned here - see the immich comment.
     services-remote = services // {
+      backend = "rclone-ssh";
+      # Own secrets, separate from the local job's restic/luna/*:
+      #   restic/luna-services/repository  SSH user@host
+      #   restic/luna-services/password    repo password
+      #   restic/luna-services/ssh_key     private key
+      secretPrefix = "luna-services";
+      ssh.hostKeySecret = "restic/immich/host_key";
       # Offset from the local "services" job (midnight): both stop/start the
       # same services and write the same pg_dump, so they must not overlap.
       schedule = "*-*-* 06:00:00";
-      prune = { daily = 3; weekly = 2; monthly = 1; };
+      prune.enable = false;
     };
   };
 }
