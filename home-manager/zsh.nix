@@ -65,6 +65,8 @@ in
   initContent = ''
     eval "$(starship init zsh)"
 
+    zstyle ':completion:*:-command-:*' tag-order '!parameters'
+
     if (( $+commands[rex] )); then
       source <(rex completion zsh)
     fi
