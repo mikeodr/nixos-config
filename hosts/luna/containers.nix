@@ -133,6 +133,7 @@ in
           PUID = "1000";
           PGID = "100";
         };
+        extraOptions = [ "--pull=always" ];
         volumes = [
           "/var/lib/lidarr:/config"
           "/mnt/music:/music"
