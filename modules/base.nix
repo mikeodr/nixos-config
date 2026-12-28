@@ -53,6 +53,7 @@
     sops
     tcpdump
     tmux
+    vim
     wget
     zoxide
     zstd
