@@ -62,17 +62,17 @@
       enable = true;
       appriseSupport = true;
       package = pkgs-unstable.uptime-kuma.overrideAttrs (old: rec {
-        version = "2.5.12";
+        version = "2.5.14";
         src = pkgs.fetchFromGitHub {
           owner = "louislam";
           repo = "uptime-kuma";
           tag = version;
-          hash = "sha256-AibXoazv1d79ORKF4CERMz0LauTxO2wAGohDd1szz5U=";
+          hash = "sha256-roh4Acy6CDA1DU1Ryg8gIkGYZ44OEGJX/KG+v/n2bTE=";
         };
         npmDeps = pkgs.fetchNpmDeps {
           inherit src;
           name = "uptime-kuma-${version}-npm-deps";
-          hash = "sha256-qR2DmvaflGcsACy4Jb91SY2XBB4HlCJOTG1iUHTSHUc=";
+          hash = "sha256-N7Cdjd72Cv2UGB7Sy6a4oCKjl4UmPk4M9Djk4aaZXNs=";
         };
       });
     };
