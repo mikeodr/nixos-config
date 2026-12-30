@@ -5,7 +5,7 @@
 , ...
 }: {
   imports = [
-    ./attic.nix
+    ./cachix.nix
     ./base.nix
     ./certs.nix
     ./intel_acceleration.nix

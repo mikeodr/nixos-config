@@ -87,7 +87,7 @@
           extraModules = [
             {
               home.packages = [ inputs.tack.packages.x86_64-linux.tack ];
-              atticCache.enable = true;
+              cachixCache.enable = true;
             }
           ];
         };

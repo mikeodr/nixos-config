@@ -46,23 +46,21 @@ Every entry in `nixosConfigurations` becomes a deploy node automatically.
 - SSH key should be set
 - Set `security.sudo.wheelNeedsPassword = false;`
 
-### Standalone home-manager hosts and the Attic cache
+### Standalone home-manager hosts and the Cachix cache
 
-Set `atticCache.enable = true;` in the host's `homeConfigurations` entry to
-add forge as a substituter in `~/.config/nix/nix.conf`. The Nix daemon
+Set `cachixCache.enable = true;` in the host's `homeConfigurations` entry to
+add mikeodr.cachix.org as a substituter in `~/.config/nix/nix.conf`. The Nix daemon
 ignores that for untrusted users, so on the host also run once:
 
 ```bash
 sudo tee -a /etc/nix/nix.custom.conf <<'EOF'
-extra-trusted-substituters = https://forge.cerberus-basilisk.ts.net/home
-extra-trusted-public-keys = home:v1CLKzFHxA7D+LEUWCwVyX02Ua/aUzvDYkU5F4xHTJQ=
+extra-trusted-substituters = https://mikeodr.cachix.org
+extra-trusted-public-keys = mikeodr.cachix.org-1:9WDcLn649NkIXu32s6jVmKnz+Lux8YZV0B1dubkeRDU=
 EOF
 sudo systemctl restart nix-daemon
 ```
 
 (`/etc/nix/nix.conf` instead of `nix.custom.conf` on non-Determinate installs.)
-The host's tailnet identity (e.g. `tag:llm`) must also be allowed to reach
-`forge:443` in the tailnet policy.
 
 ### Adding a new host to the secrets access
 

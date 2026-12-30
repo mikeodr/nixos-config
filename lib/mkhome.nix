@@ -28,7 +28,7 @@ inputs.home-manager.lib.homeManagerConfiguration {
     (import ../home-manager {
       inherit inputs user email signingkey;
     })
-    ../modules/home-attic.nix
+    ../modules/home-cachix.nix
     {
       # Integrate with a non-NixOS distro (XDG data dirs, locales, etc.)
       targets.genericLinux.enable = nixpkgs.lib.hasSuffix "-linux" system;

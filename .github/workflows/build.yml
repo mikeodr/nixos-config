@@ -1,16 +1,16 @@
 # Build every deploy-rs profile (NixOS systems and standalone home-manager
-# homes) and Darwin configuration and push the closures to the Attic
-# cache on forge, so deploy-rs (remoteBuild = true) substitutes instead of building.
+# homes) and Darwin configuration and push the results to the mikeodr Cachix
+# cache, so deploy-rs (remoteBuild = true) substitutes instead of building.
 #
 # One job per system (not per host): hosts of a system are built together, so
 # shared derivations build once. Darwin builds run on native macOS runners.
 #
-# - Pull requests: build only (GitHub Actions cache via Magic Nix Cache).
-# - main: also join the tailnet as tag:ci (GitHub OIDC -> Tailscale workload
-#   identity, subject repo:mikeodr/nixos-config:ref:refs/heads/main), pull
-#   from and push to forge.
+# - Pull requests: pull from Cachix, build only (plus GitHub Actions cache via
+#   Magic Nix Cache).
+# - main: also push everything built to Cachix (daemon mode, pushed as each
+#   derivation finishes, so one broken host doesn't stop the rest being cached).
 #
-# Secrets: TS_OAUTH_CLIENT_ID, TS_AUDIENCE, ATTIC_TOKEN (--pull home --push home)
+# Secrets: CACHIX_AUTH_TOKEN (write access to mikeodr)
 name: build-hosts
 
 on:
@@ -27,8 +27,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  ATTIC_ENDPOINT: https://forge.cerberus-basilisk.ts.net
-  ATTIC_CACHE: home
+  CACHIX_CACHE: mikeodr
   PUSH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
 
 jobs:
@@ -97,7 +96,6 @@ jobs:
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
-      id-token: write # Tailscale workload identity federation
     strategy:
       fail-fast: false
       matrix:
@@ -123,31 +121,11 @@ jobs:
       - name: Materialize patched pins
         run: nix-build .tack -A _patched -o .tack/patched
 
-      - name: Join tailnet
-        if: env.PUSH == 'true'
-        uses: tailscale/github-action@v4.4.0
+      - uses: cachix/cachix-action@v18
         with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          audience: ${{ secrets.TS_AUDIENCE }}
-          tags: tag:ci
-          ping: forge.cerberus-basilisk.ts.net
-
-      - name: Configure Attic
-        if: env.PUSH == 'true'
-        env:
-          ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
-        run: |
-          # atticd-atticadm runs via `systemd-run --pty`, so tokens copied from its
-          # output can carry a trailing \r. An invalid token silently falls back
-          # to anonymous (read-only on a public cache), so strip whitespace.
-          ATTIC_TOKEN=$(printf %s "$ATTIC_TOKEN" | tr -d '[:space:]')
-          # Inputs are tack pins, not flake inputs, so --inputs-from can't see nixpkgs.
-          nix build --impure -o "$RUNNER_TEMP/attic-client" --expr \
-            '(import ./.tack { }).nixpkgs.legacyPackages.${builtins.currentSystem}.attic-client'
-          echo "$RUNNER_TEMP/attic-client/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/attic-client/bin/attic" login forge "$ATTIC_ENDPOINT" "$ATTIC_TOKEN"
-          # Adds forge as a substituter (+ netrc) for this runner's builds.
-          "$RUNNER_TEMP/attic-client/bin/attic" use "forge:$ATTIC_CACHE"
+          name: ${{ env.CACHIX_CACHE }}
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: ${{ env.PUSH != 'true' }}
 
       - name: Build ${{ matrix.hosts }}
         env:
@@ -170,7 +148,6 @@ jobs:
             echo "| Host | Result |"
             echo "|---|---|"
           } >> "$GITHUB_STEP_SUMMARY"
-          : > "$RUNNER_TEMP/built-paths"
           for h in $HOSTS; do
             # Eval the store path, then check it exists locally (never builds).
             if ! out=$(nix eval --raw ".#deploy.nodes.${h%%.*}.profiles.${h#*.}.path.outPath"); then
@@ -178,24 +155,11 @@ jobs:
               continue
             fi
             if nix path-info "$out" >/dev/null 2>&1; then
-              echo "$out" >> "$RUNNER_TEMP/built-paths"
               echo "| $h | ✅ built |" >> "$GITHUB_STEP_SUMMARY"
             else
               echo "| $h | ❌ failed |" >> "$GITHUB_STEP_SUMMARY"
             fi
           done
-          cat "$RUNNER_TEMP/built-paths"
-
-      - name: Push to Attic
-        # Push whatever built, even if another host on this system failed.
-        if: always() && env.PUSH == 'true'
-        run: |
-          if [ ! -s "$RUNNER_TEMP/built-paths" ]; then
-            echo "Nothing built; nothing to push."
-            exit 0
-          fi
-          # Paths signed by cache.nixos.org or already in the cache are skipped.
-          xargs attic push "forge:$ATTIC_CACHE" < "$RUNNER_TEMP/built-paths"
 
   build-darwin:
     name: Build ${{ matrix.system }}
@@ -203,7 +167,6 @@ jobs:
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
-      id-token: write # Tailscale workload identity federation
     strategy:
       fail-fast: false
       matrix:
@@ -225,38 +188,11 @@ jobs:
       - name: Materialize patched pins
         run: nix-build .tack -A _patched -o .tack/patched
 
-      - name: Join tailnet
-        if: env.PUSH == 'true'
-        uses: tailscale/github-action@v4.4.0
+      - uses: cachix/cachix-action@v18
         with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          audience: ${{ secrets.TS_AUDIENCE }}
-          tags: tag:ci
-          ping: forge.cerberus-basilisk.ts.net
-
-      # The action sets Ethernet's DNS to MagicDNS, which can fail to resolve
-      # public names on macOS runners. Keep MagicDNS only for the tailnet.
-      - name: Restore public DNS
-        if: env.PUSH == 'true'
-        run: |
-          sudo -A mkdir -p /etc/resolver
-          printf 'nameserver 100.100.100.100\n' | sudo -A tee /etc/resolver/cerberus-basilisk.ts.net > /dev/null
-          sudo -A networksetup -setdnsservers Ethernet Empty
-          sudo -A networksetup -setsearchdomains Ethernet Empty
-          dscacheutil -q host -a name api.github.com | grep -q '^ip_address:'
-          dscacheutil -q host -a name forge.cerberus-basilisk.ts.net | grep -q '^ip_address:'
-
-      - name: Configure Attic
-        if: env.PUSH == 'true'
-        env:
-          ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
-        run: |
-          ATTIC_TOKEN=$(printf %s "$ATTIC_TOKEN" | tr -d '[:space:]')
-          nix build --impure -o "$RUNNER_TEMP/attic-client" --expr \
-            '(import ./.tack { }).nixpkgs.legacyPackages.${builtins.currentSystem}.attic-client'
-          echo "$RUNNER_TEMP/attic-client/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/attic-client/bin/attic" login forge "$ATTIC_ENDPOINT" "$ATTIC_TOKEN"
-          "$RUNNER_TEMP/attic-client/bin/attic" use "forge:$ATTIC_CACHE"
+          name: ${{ env.CACHIX_CACHE }}
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: ${{ env.PUSH != 'true' }}
 
       - name: Build ${{ matrix.hosts }}
         env:
@@ -278,26 +214,14 @@ jobs:
             echo "| Host | Result |"
             echo "|---|---|"
           } >> "$GITHUB_STEP_SUMMARY"
-          : > "$RUNNER_TEMP/built-paths"
           for h in $HOSTS; do
             if ! out=$(nix eval --raw ".#darwinConfigurations.$h.config.system.build.toplevel.outPath"); then
               echo "| $h | ❌ eval failed |" >> "$GITHUB_STEP_SUMMARY"
               continue
             fi
             if nix path-info "$out" >/dev/null 2>&1; then
-              echo "$out" >> "$RUNNER_TEMP/built-paths"
               echo "| $h | ✅ built |" >> "$GITHUB_STEP_SUMMARY"
             else
               echo "| $h | ❌ failed |" >> "$GITHUB_STEP_SUMMARY"
             fi
           done
-          cat "$RUNNER_TEMP/built-paths"
-
-      - name: Push to Attic
-        if: always() && env.PUSH == 'true'
-        run: |
-          if [ ! -s "$RUNNER_TEMP/built-paths" ]; then
-            echo "Nothing built; nothing to push."
-            exit 0
-          fi
-          xargs attic push "forge:$ATTIC_CACHE" < "$RUNNER_TEMP/built-paths"
