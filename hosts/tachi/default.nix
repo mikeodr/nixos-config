@@ -158,41 +158,20 @@
     };
   };
 
-  sops.secrets."borgbackup_key" = {
-    sopsFile = ./secrets.yaml;
-  };
-
-  sops.secrets."borg_ssh_key" = {
-    sopsFile = ./secrets.yaml;
-    owner = "root";
-    path = "/root/.ssh/id_ed25519";
-  };
-
-  programs.ssh.knownHosts = {
-    "cubxc6s9.repo.borgbase.com".publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMS3185JdDy7ffnr0nLWqVy8FaAQeVh1QYUSiNpW5ESq";
-  };
-
-  services.borgbackup.jobs = {
-    uptimekuma = {
-      paths = "/var/lib/private/uptime-kuma";
-      repo = "ssh://cubxc6s9@cubxc6s9.repo.borgbase.com/./repo";
-      compression = "auto,lzma";
-      startAt = "daily";
-      preHook = ''
-        systemctl stop uptime-kuma.service
-      '';
-      postHook = ''
-        systemctl start uptime-kuma.service
-      '';
-      encryption = {
-        mode = "repokey-blake2";
-        passCommand = "cat ${config.sops.secrets.borgbackup_key.path}";
-      };
-      prune.keep = {
-        daily = 3;
-        weekly = 1;
-      };
-    };
+  # Uptime Kuma's state (SQLite DB, uploads). It's a DynamicUser service, so
+  # the state lives under /var/lib/private. Goes to its own append-only
+  # rsync.net repo, set up like luna's (see hosts/luna/backup.nix): the
+  # server forces `rclone serve restic --stdio --append-only <path>` on this
+  # job's SSH key, so pruning has to happen from a trusted machine.
+  # Secrets: restic/tachi/{repository,password,ssh_key}; the rsync.net host
+  # key is shared with luna's jobs.
+  backups.restic.jobs.tachi = {
+    paths = [ "/var/lib/private/uptime-kuma" ];
+    # Stop uptime-kuma so the SQLite DB is consistent on disk.
+    stopServices = [ "uptime-kuma.service" ];
+    backend = "rclone-ssh";
+    ssh.hostKeySecret = "restic/immich/host_key";
+    prune.enable = false;
   };
 
   system.stateVersion = "23.05";
